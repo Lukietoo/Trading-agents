@@ -168,3 +168,37 @@ def test_unrelated_environment_variables_are_ignored(env: pytest.MonkeyPatch):
     env.setenv("SOME_OTHER_TOOL_TOKEN", "irrelevant")
 
     assert isinstance(load_config(env_file=None), Config)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # A trailing dot is the same host to DNS, so this reaches the live API.
+        "https://api.alpaca.markets.",
+        "https://api.alpaca.markets.:443/v2",
+        "https://API.Alpaca.Markets./v2",
+        # No scheme: urlparse finds no hostname at all, so a hostname
+        # comparison alone lets it through.
+        "api.alpaca.markets",
+        "//api.alpaca.markets",
+    ],
+)
+def test_live_host_spellings_are_refused(env: pytest.MonkeyPatch, url: str):
+    env.setenv("ALPACA_PAPER_BASE_URL", url)
+
+    with pytest.raises(ValueError, match="paper-only|absolute http"):
+        load_config(env_file=None)
+
+
+@pytest.mark.parametrize("url", ["paper-api.alpaca.markets", "ftp://paper-api.alpaca.markets"])
+def test_a_base_url_without_http_scheme_is_refused(env: pytest.MonkeyPatch, url: str):
+    env.setenv("ALPACA_PAPER_BASE_URL", url)
+
+    with pytest.raises(ValueError, match="absolute http"):
+        load_config(env_file=None)
+
+
+def test_the_paper_host_with_a_trailing_dot_is_still_accepted(env: pytest.MonkeyPatch):
+    env.setenv("ALPACA_PAPER_BASE_URL", "https://paper-api.alpaca.markets./v2")
+
+    assert load_config(env_file=None).alpaca_paper_base_url.startswith("https://paper-api")
