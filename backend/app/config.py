@@ -58,9 +58,18 @@ class Config(BaseSettings):
     @field_validator("alpaca_paper_base_url")
     @classmethod
     def _refuse_the_live_trading_host(cls, value: str) -> str:
+        parsed = urlparse(value)
+        # Without an http(s) scheme urlparse finds no hostname, so the check
+        # below would wave "api.alpaca.markets" through unexamined.
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError(
+                f"ALPACA_PAPER_BASE_URL must be an absolute http(s) URL, got {value!r}. "
+                f"Use {DEFAULT_ALPACA_PAPER_BASE_URL}."
+            )
         # Compared on the parsed hostname, not as a substring: the paper host
-        # paper-api.alpaca.markets *ends with* the live one.
-        if urlparse(value).hostname == LIVE_ALPACA_HOST:
+        # paper-api.alpaca.markets *ends with* the live one. A trailing dot is
+        # the same host to DNS, so it is stripped before comparing.
+        if parsed.hostname.rstrip(".") == LIVE_ALPACA_HOST:
             raise ValueError(
                 f"{LIVE_ALPACA_HOST} is the live trading host and places real "
                 "orders. This project is paper-only — use "
